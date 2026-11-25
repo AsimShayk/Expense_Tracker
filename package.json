@@ -1,0 +1,17 @@
+{
+    "name": "expense-tracker",
+    "version": "1.0.0",
+    "private": true,
+    "description": "A private, no-signup expense tracker. Static site: no build step.",
+    "scripts": {
+        "lint": "eslint js",
+        "format": "prettier --write \"js/**/*.js\" style.css index.html",
+        "format:check": "prettier --check \"js/**/*.js\" style.css index.html"
+    },
+    "devDependencies": {
+        "@eslint/js": "^9.0.0",
+        "eslint": "^9.0.0",
+        "globals": "^15.0.0",
+        "prettier": "^3.0.0"
+    }
+}
