@@ -19,23 +19,45 @@
     });
     const xAxis = (stacked) => ({ stacked, grid: { display: false } });
 
-    // Hover mode for the dashboard chart: the tooltip appears only while the pointer is directly
-    // over a bar, and then lists everything for that day / month (every category plus the running
-    // average). Hovering empty space, a gap between bars, or the dashed line alone shows nothing,
-    // and neither do days / months that are still in the future.
+    // Lowest part of a day's column (as a share of the plot height) that always triggers the
+    // tooltip, so short bars and days with no entries are easy to hover.
+    const HOVER_ZONE = 0.25;
+
+    // Hover mode for the dashboard chart. For each day / month column (as wide as its bars) the
+    // tooltip appears when the pointer is
+    //   - over the bar, however tall it is, or
+    //   - anywhere in the bottom quarter of the plot, even if the bar is shorter than that or the
+    //     day has no entries at all.
+    // Everywhere else shows nothing, and so do days / months that are still in the future. The
+    // tooltip lists everything for that day (every category with spending, plus the running
+    // average and the total).
     Chart.Interaction.modes.overBar = (chart, event, options, useFinalPosition) => {
-        const hit = Chart.Interaction.modes
-            .point(chart, event, { ...options, intersect: true }, useFinalPosition)
-            .find((item) => chart.getDatasetMeta(item.datasetIndex).type === 'bar');
-        if (!hit || !chart.$average || chart.$average.isFuture[hit.index]) return [];
+        const average = chart.$average;
+        const bars = chart.getSortedVisibleDatasetMetas().filter((meta) => meta.type === 'bar');
+        if (!average || !bars.length) return [];
+
+        const { x, y } = Chart.helpers.getRelativePosition(event, chart);
+        const { top, bottom } = chart.chartArea;
+        if (y > bottom) return [];
+
+        // Which column is the pointer in? Every bar dataset has an element for every day, even at 0.
+        const index = bars[0].data.findIndex((bar) => {
+            const props = bar.getProps(['x', 'width'], useFinalPosition);
+            return Math.abs(x - props.x) <= props.width / 2;
+        });
+        if (index === -1 || average.isFuture[index]) return [];
+
+        // Top edge of this day's stack (the baseline when nothing was spent), or the top of the
+        // bottom-quarter zone if that is higher up: whichever the pointer must be below.
+        const barTop = Math.min(
+            ...bars.map((meta) => meta.data[index].getProps(['y'], useFinalPosition).y),
+        );
+        if (y < Math.min(barTop, bottom - (bottom - top) * HOVER_ZONE)) return [];
+
         return chart
             .getSortedVisibleDatasetMetas()
-            .filter((meta) => meta.data[hit.index] && !meta.data[hit.index].skip)
-            .map((meta) => ({
-                element: meta.data[hit.index],
-                datasetIndex: meta.index,
-                index: hit.index,
-            }));
+            .filter((meta) => meta.data[index] && !meta.data[index].skip)
+            .map((meta) => ({ element: meta.data[index], datasetIndex: meta.index, index }));
     };
 
     const create = (canvasId, config) => new Chart(byId(canvasId).getContext('2d'), config);
